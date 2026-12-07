@@ -97,7 +97,24 @@ void (async () => {
         }
         return null;
     };
-    const parseNumber = (text) => Number(text.replace(/[^0-9.]/g, ``));
+    // Fixes https://github.com/Maxim-Mazurok/aliexpress-show-shipped-price/issues/9:
+    // supports prices with a decimal comma ("€1.234,56" -> 1234.56).
+    // The last separator wins; a 3-digit group after it is treated as a thousands
+    // separator ("$1,000" -> 1000), since AliExpress prices use 2 decimal places.
+    const parseNumber = (text) => {
+        const cleaned = text.replace(/[^0-9.,]/g, ``);
+        const digits = cleaned.replace(/[.,]/g, ``);
+        if (!digits)
+            return Number(text.replace(/[^0-9.]/g, ``)); // no digits: keep the old behavior ("Free shipping" -> 0)
+        if (!cleaned.includes(`.`) && !cleaned.includes(`,`))
+            return Number(digits);
+        const lastSeparator = Math.max(cleaned.lastIndexOf(`.`), cleaned.lastIndexOf(`,`));
+        const intDigits = cleaned.slice(0, lastSeparator).replace(/[.,]/g, ``);
+        const frac = cleaned.slice(lastSeparator + 1);
+        return frac.length === 3
+            ? Number(intDigits + frac)
+            : Number(`${intDigits}.${frac}`);
+    };
     const productCards = document.querySelectorAll(`.search-item-card-wrapper-gallery`);
     for (const card of productCards) {
         console.log(`Processing card:`, card);
