@@ -15,7 +15,9 @@ NOTE: Tested on Chrome and a bit in Firefox, should work in other browsers as we
 1. The script will iterate over all product cards and click on the preview button
 1. It will wait for the preview to load and then extract the price and shipping information
 1. It will close the preview and display the price and shipping information on the product card
-1. It will sort the product cards by the total price (price + shipping)
+1. It sorts confirmed totals (price + shipping) from lowest to highest. Cards without a confirmed total stay at the end in their original order.
+
+If the preview says “Free shipping over AU$15.00”, the amount is a threshold, not a fee. The card keeps its item price and shows the offer with “Shipping cost unknown”. The script does not check your cart or assume the offer applies.
 
 ## Usage Notes
 

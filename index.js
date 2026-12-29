@@ -70,7 +70,6 @@ void (async () => {
     const internalPriceLineClass = `aliexpress-show-shipped-price`;
     const getProductPriceLine = (card) => {
         const priceLineSelectors = [
-            `.${internalPriceLineClass}`, // our internal class, used for sorting later
             `[class^="multi--price--"]`,
             `[class^="us--price--"]`,
         ];
@@ -115,31 +114,67 @@ void (async () => {
             ? Number(intDigits + frac)
             : Number(`${intDigits}.${frac}`);
     };
+    const currencyCodes = new Set(Reflect.has(Intl, "supportedValuesOf") ? Intl.supportedValuesOf("currency") : []);
+    const shippingFee = (text) => {
+        if (/^free\s+shipping$/i.test(text))
+            return 0;
+        const fee = text.replace(/^shipping\s*:\s*/i, "");
+        // Accept a single fee, never extract a price from a conditional offer.
+        const amount = /^(\D*?)(\d+(?:[.,]\d+|[ \u00a0\u202f]\d{3})*)(\D*)$/u.exec(fee);
+        if (!amount)
+            return;
+        const prefix = amount[1].trim();
+        const suffix = amount[3].trim();
+        if (prefix && suffix)
+            return;
+        const currency = prefix || suffix;
+        if (!currency && fee === text)
+            return;
+        if (currency &&
+            !/^(?:[A-Z]{1,3}\$|\p{Sc})$/u.test(currency) &&
+            !currencyCodes.has(currency))
+            return;
+        return parseNumber(amount[2]);
+    };
+    const totals = new Map();
     const productCards = document.querySelectorAll(`.search-item-card-wrapper-gallery`);
     for (const card of productCards) {
         console.log(`Processing card:`, card);
+        card.querySelector(`.${internalPriceLineClass}`)?.remove();
         if (!tryToClick(`span[title="See preview"]`, card))
             continue; // fixes https://github.com/Maxim-Mazurok/aliexpress-show-shipped-price/issues/4
         const productPriceElement = await waitForSelectorsToAppearAndHaveSomeText([
             `.pdp-comp-price-current`,
             `[class^="price-default--current--"]`,
         ]);
-        const productPrice = parseNumber(productPriceElement.textContent ?? "");
+        const priceText = productPriceElement.textContent ?? "";
+        const productPrice = /\d/.test(priceText) ? parseNumber(priceText) : NaN;
         const shippingCostElement = await waitForSelectorToAppearAndHaveSomeText(`.dynamic-shipping-line:first-child`);
-        const shippingCostText = shippingCostElement.textContent ?? "";
-        const shippingCost = shippingCostText.includes(`Free shipping`)
-            ? 0
-            : parseNumber(shippingCostText);
+        const shippingText = (shippingCostElement.textContent ?? "").trim();
+        const cost = shippingFee(shippingText);
         if (!tryToClick(`button[aria-label="Close"]`))
             continue; // Shouldn't happen, unless AliExpress changed something
         const productPriceLine = getProductPriceLine(card);
-        const shippedPrice = productPrice + shippingCost;
-        console.log(`Shipped price: $${shippedPrice.toFixed(2)} = $${productPrice.toFixed(2)} + $${shippingCost.toFixed(2)}`);
         if (!productPriceLine) {
             console.error(`Price line not found for card:`, card);
             continue;
         }
-        productPriceLine.innerHTML = `<div class="${internalPriceLineClass}">Shipped: <b>$${shippedPrice.toFixed(2)}<b></div>`;
+        const label = document.createElement("div");
+        label.className = internalPriceLineClass;
+        if (cost === undefined) {
+            label.textContent = `Shipping cost unknown: ${shippingText}`;
+        }
+        else if (!Number.isFinite(productPrice + cost)) {
+            label.textContent = "Shipped total unknown";
+        }
+        else {
+            const total = productPrice + cost;
+            totals.set(card, total);
+            const price = document.createElement("b");
+            price.textContent = `$${total.toFixed(2)}`;
+            label.append("Shipped: ", price);
+        }
+        productPriceLine.appendChild(label);
     }
     const container = document.querySelector(`#card-list`);
     if (!container) {
@@ -147,11 +182,11 @@ void (async () => {
         return;
     }
     const sortedDivs = Array.from(container.children).sort((a, b) => {
-        const getPriceForComparison = (element) => {
-            const priceText = getProductPriceLine(element)?.textContent;
-            return priceText ? parseNumber(priceText) : Infinity; // `Infinity` to put elements without price at the end of the list
-        };
-        return getPriceForComparison(a) - getPriceForComparison(b);
+        const aTotal = totals.get(a);
+        const bTotal = totals.get(b);
+        if (aTotal === bTotal)
+            return 0; // Keep ties and unknowns in their original order.
+        return (aTotal ?? Infinity) - (bTotal ?? Infinity);
     });
     container.innerHTML = "";
     sortedDivs.forEach((div) => container.appendChild(div));
