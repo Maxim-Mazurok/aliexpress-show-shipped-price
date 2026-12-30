@@ -26,6 +26,8 @@ If the preview says “Free shipping over AU$15.00”, the amount is a threshold
 
 ## Dev Notes
 
+Run `npm ci && npm test` to type-check, lint, and run the offline product-card regression tests against the checked-in `index.js`. No AliExpress account or live page is needed.
+
 - Product card selector: `.search-item-card-wrapper-gallery`
 - Preview selector: `span[title="See preview"]`
 - Price selector: `.pdp-comp-price-current` or `[class^="price-default--current--"]` ("AU$12.99")

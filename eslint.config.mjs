@@ -14,6 +14,13 @@ export default tseslint.config(
   },
   tseslint.configs.stylisticTypeChecked,
   {
+    files: ["test/**/*.mjs"],
+    extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      globals: { AbortController: "readonly", URL: "readonly" },
+    },
+  },
+  {
     ignores: ["index.js", "eslint.config.mjs"],
   }
 );

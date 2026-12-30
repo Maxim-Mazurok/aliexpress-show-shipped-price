@@ -145,9 +145,18 @@ void (async () => {
       : Number(`${intDigits}.${frac}`);
   };
 
-  const currencyCodes = new Set(
-    Reflect.has(Intl, "supportedValuesOf") ? Intl.supportedValuesOf("currency") : []
-  );
+  // Some unconditional fees use a word-like symbol ("zł", "Kč"), not a
+  // Unicode currency sign. Match known currency markers, not arbitrary text.
+  const currencyMarkers = new Set<string>(["zł", "Kč"]);
+  if (Reflect.has(Intl, "supportedValuesOf")) {
+    for (const currency of Intl.supportedValuesOf("currency")) {
+      currencyMarkers.add(currency);
+      const symbol = new Intl.NumberFormat("en", {
+        style: "currency", currency, currencyDisplay: "narrowSymbol",
+      }).formatToParts(0).find(part => part.type === "currency");
+      if (symbol) currencyMarkers.add(symbol.value);
+    }
+  }
   const shippingFee = (text: string) => {
     if (/^free\s+shipping$/i.test(text)) return 0;
     const fee = text.replace(/^shipping\s*:\s*/i, "");
@@ -162,7 +171,7 @@ void (async () => {
     if (
       currency &&
       !/^(?:[A-Z]{1,3}\$|\p{Sc})$/u.test(currency) &&
-      !currencyCodes.has(currency)
+      !currencyMarkers.has(currency)
     ) return;
     return parseNumber(amount[2]);
   };
@@ -204,10 +213,13 @@ void (async () => {
     } else if (!Number.isFinite(productPrice + cost)) {
       label.textContent = "Shipped total unknown";
     } else {
-      const total = productPrice + cost;
-      totals.set(card, total);
+      const displayedTotal = (productPrice + cost).toFixed(2);
+      // Sort the actual list child (which may wrap the gallery card), using
+      // the same precision as its label so equally priced cards stay in order.
+      const listChild = card.closest("#card-list > *");
+      if (listChild) totals.set(listChild, Number(displayedTotal));
       const price = document.createElement("b");
-      price.textContent = `$${total.toFixed(2)}`;
+      price.textContent = `$${displayedTotal}`;
       label.append("Shipped: ", price);
     }
     productPriceLine.appendChild(label);
